@@ -1,8 +1,8 @@
 from AppKit import *
 from pathlib import Path
-from os import *
 import subprocess
 import requests
+from Foundation import NSTimer
 import re
 
 
@@ -16,34 +16,6 @@ base_url = "https://lrclib.net/api/get"
 app = NSApplication.sharedApplication()
 app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)
 
-# create the object for the window
-win = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
-    NSMakeRect(500, 65, 900, 100), NSWindowStyleMaskBorderless, NSBackingStoreBuffered, False)
-
-# set the windows as an grabbable so you can place it anywhere you want !
-win.setMovableByWindowBackground_(True)
-
-win.setBackgroundColor_(NSColor.colorWithWhite_alpha_(0.0, 0.01))  # set color background to transparent
-win.setOpaque_(False) # set background to transparent
-win.setLevel_(NSFloatingWindowLevel) # set how in front it is of other windows (make it in front of other app windows and behind menu bar)
-
-label = NSTextField.labelWithString_("hello world") # make a text box 
-label.setFont_(NSFont.systemFontOfSize_(48)) # size text
-label.setTextColor_(NSColor.whiteColor())   # color text
-label.setFrame_(NSMakeRect(0, 0, 900, 100)) # box size
-win.contentView().addSubview_(label)    # add the "label" to the 
-
-win.makeKeyAndOrderFront_(None)
-
-
-# to stack box
-# NSStackView
-# NSUserInterfaceLayoutOrientationVertical
-#  = NSStackView.stackViewWithViews_([prev_label, curr_label, next_label])
-# .setAlignment_(NSLayoutAttributeCenterX)
-
-#app.run()
-
 
 # get the python file path  and replace it with the data song script 
 script_path = Path(__file__).resolve().with_name("song_data.scpt")
@@ -54,6 +26,7 @@ def get_song():
         # check_output return des bytes donc besoin de text=True pour avoir format utf-8
         # dont forget to split to take off the \n at the end of every text returned
         song_data = subprocess.check_output(["osascript", script_path], text = True)
+        song_data = song_data.strip()
         # catch error in case the script return smt wrong or an error or so
     except subprocess.CalledProcessError:
         return None
@@ -81,23 +54,24 @@ def get_song():
 
 
 
-song = get_song()
+def fetch_lyrics(song):
+    
+    params = {
+        "track_name": song[0],
+        "artist_name": song[1],
+        "album_name": song[2],
+        "duration": int(round(song[3]))
+    }
 
-if song == None:
-    raise ValueError
+    if song == None:
+        raise ValueError
 
-#      [track_name, artist_name, album_name, duration]
-keys = {"track_name": '', "artist_name": '', "album_name": '', "duration": ''}
+    #print("\n\nparameters",params)
+    res = requests.get(base_url, params = params)
+    lyrics = res.json().get("syncedLyrics")
 
-print(song)
-params = dict(zip(keys, song[:4]))
-
-#print("\n\nparameters",params)
-res = requests.get(base_url, params = params)
-data = res.json()
-
-lyrics = data.get("syncedLyrics")
-#print(lyrics)
+    
+    return lyrics
 
 
 """
@@ -116,60 +90,151 @@ For regex:
     # start at a number, look for minutes first, include the : then look for seconds/millis
 time_exp = re.compile(r"\b[0-20]\d:[0-5]\d(?:\.\d{2})?\b")
 
-
-
 # need to convert lrc times to system player time
 def lrc_to_time(timestamp) -> float:
     minutes, seconds = timestamp.split(":")
     return int(minutes) * 60 + float(seconds)
-
 #print(lrc_to_time(time))
 
-# to get the position and not other info
-actual_time = song[4]
 
-previous_lyrics = None
+# to get the position and not other info
+
 def match_lyrics(lyrics, actual_time):
-    
-    for line in lyrics.splitlines():
+    whole_lyrics = lyrics.splitlines()
+    current_lyric = ""
+    previous_lyric = ""
+    next_lyric = ""
+    for line in whole_lyrics:
         # match is the regex to look for the expression we need in a line
         match = time_exp.search(line)
 
         if match :
             time = match.group()
+            clean_lyric = line.replace(f"[{time}]","")
+            
             if actual_time >= lrc_to_time(time):
-                clean_lyric = line.replace(f"[{time}]","")
+                previous_lyric = current_lyric
+                current_lyric = clean_lyric
+                
+            else:
+                next_lyric = clean_lyric
+                break
+            
             #print(clean_lyric)
-        current_lyric = clean_lyric
         #print(time)
-    return current_lyric
+    return previous_lyric, current_lyric, next_lyric
 
 
 #print(match_lyrics(lyrics, actual_time))
-
-
-def make_lyrics(lyric, size = 48):
+#for i in match_lyrics(lyrics, actual_time):
+#    print(i)
+    
+# make boxes (base size is 48) maybe settings to change size
+def make_lyrics(lyric, size = 18):
     
     label = NSTextField.labelWithString_(lyric) # include text into the box
+    label.setPreferredMaxLayoutWidth_(350)
     label.setFont_(NSFont.systemFontOfSize_(size)) # size text
-    label.setTextColor_(NSColor.whiteColor())   # color text
+    label.setTextColor_(NSColor.colorWithWhite_alpha_(1.0, 0.7))   # color text and opacity
     label.setAlignment_(NSTextAlignmentCenter)  # align text
     return label
 
-"""
-prev_lyric = None
-curr_lyric = None
-next_lyric = None
-stack = NSStackView.stackViewWithViews_([prev_label, curr_label, next_label])
-stack.setOrientation_(NSUserInterfaceLayoutOrientationVertical)
-stack.setAlignment_(NSLayoutAttributeCenterX)
-stack.setSpacing_(20)  # Vertical gap between boxes
-"""
 
+# -------- TEST/DEBUG LINES --------
+
+#actual_time = song[4]
+
+# unpack the lyrics to variable 
+#previous_lyric, current_lyric, next_lyric = match_lyrics(lyrics, actual_time)
+
+# -------- --------------- --------
+
+
+# create the object for the window
+win = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
+    NSMakeRect(1150, 900, 500, 160), NSWindowStyleMaskBorderless, NSBackingStoreBuffered, False)
+
+# set the windows as an grabbable so you can place it anywhere you want !
+win.setMovableByWindowBackground_(True)
+
+# make the boxes once
+lyrics_boxes = [make_lyrics("") for _ in range(3)]
+
+current_box = lyrics_boxes[1]
+
+current_box.setFont_(NSFont.boldSystemFontOfSize_(32))
+current_box.setTextColor_(NSColor.colorWithWhite_alpha_(1.0, 1.0))
+
+# settings of the boxes stack
+stack = NSStackView.stackViewWithViews_(lyrics_boxes)
+stack.setOrientation_(NSUserInterfaceLayoutOrientationVertical)
+stack.setAlignment_(NSLayoutAttributeCenterX)   # set how boxes should be aligned 
+stack.setSpacing_(15)  # Vertical gap between boxes
+
+
+stack.setFrame_(win.contentView().bounds()) # gives to the stacks the same setting of window
+win.contentView().addSubview_(stack) # add the stack to the window app
+
+
+# set color background to white with opacity near O (barely visible)
+win.setBackgroundColor_(NSColor.colorWithWhite_alpha_(0.0, 0.01))  
+win.setOpaque_(False) # set background to transparent
+win.setLevel_(NSFloatingWindowLevel) # set how in front it is of other windows (make it in front of other app windows and behind menu bar)
+
+
+# make the window the active and put in front of the other one ( just like any other window )
+win.makeKeyAndOrderFront_(None)
+
+lyrics = ""
+current_track = None
+last_lyric = None
+
+def update_lyrics(timer):
+    """_summary_
+    Function used to refresh lyrics periodically based on the lyrics\
+        Timestamp fetched from LRClib
+    Args:
+        timer (_type_): _description_
+    """
+    # access the variable outside the function
+    global lyrics, current_track, last_lyric
+    song = get_song()
+    
+    if song is None:
+        return
+    
+    key = (song[0], song[1])
+    # check if its a new song
+    if key != current_track:          
+        current_track = key
+        last_lyric = None
+        for box in lyrics_boxes:
+            box.setLineBreakMode_(NSLineBreakByWordWrapping)
+            box.setPreferredMaxLayoutWidth_(460)   
+            box.setStringValue_("")
+        lyrics = fetch_lyrics(song)
+        
+    if not lyrics:
+        for lyric in lyrics_boxes:
+            lyric.setStringValue_("♪♪♪")
+        return
+
+    
+    new_prev, new_curr, new_next = match_lyrics(lyrics, song[4])
+    lyrics_boxes[1].setFont_(NSFont.boldSystemFontOfSize_(30))
+    if new_curr != last_lyric:
+        
+        last_lyric = new_curr
+        lyrics_boxes[0].setStringValue_(new_prev)
+        lyrics_boxes[1].setStringValue_(new_curr)
+        lyrics_boxes[2].setStringValue_(new_next)
+        
+timer = NSTimer.scheduledTimerWithTimeInterval_repeats_block_(0.2, True, update_lyrics)
+win.makeKeyAndOrderFront_(None)
+app.run()
 # to stack box
 # NSStackView
 # NSUserInterfaceLayoutOrientationVertical
 #  = NSStackView.stackViewWithViews_([prev_label, curr_label, next_label])
 # .setAlignment_(NSLayoutAttributeCenterX)
 
-win.makeKeyAndOrderFront_(None)
