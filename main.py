@@ -5,6 +5,9 @@ import requests
 from Foundation import NSTimer
 import re
 
+import signal
+signal.signal(signal.SIGINT, signal.SIG_DFL)
+
 
 # track_name/artist_name/duration (in int)
 base_url = "https://lrclib.net/api/get"
@@ -77,7 +80,7 @@ def fetch_lyrics(song):
 """
 For regex:
     ^   : for start of the text
-    \d  : for decimal numbers so 0-9
+    \ d  : for decimal numbers so 0-9
     {X} : for numbers of times it should be written
     $   : for end of the text
     ()  : for what will be 'examined'
@@ -171,10 +174,19 @@ stack.setOrientation_(NSUserInterfaceLayoutOrientationVertical)
 stack.setAlignment_(NSLayoutAttributeCenterX)   # set how boxes should be aligned 
 stack.setSpacing_(15)  # Vertical gap between boxes
 
+wcv = win.contentView()
+stack.setFrame_(wcv.bounds()) # gives to the stacks the same setting of window
 
-stack.setFrame_(win.contentView().bounds()) # gives to the stacks the same setting of window
-win.contentView().addSubview_(stack) # add the stack to the window app
 
+wcv.addSubview_(stack) # add the stack to the window app
+
+# help to center both lyrics and the window boxes (had some irregularities before)
+stack.setTranslatesAutoresizingMaskIntoConstraints_(False)
+NSLayoutConstraint.activateConstraints_([
+    stack.leadingAnchor().constraintEqualToAnchor_(wcv.leadingAnchor()),
+    stack.trailingAnchor().constraintEqualToAnchor_(wcv.trailingAnchor()),
+    stack.centerYAnchor().constraintEqualToAnchor_(wcv.centerYAnchor()),
+])
 
 # set color background to white with opacity near O (barely visible)
 win.setBackgroundColor_(NSColor.colorWithWhite_alpha_(0.0, 0.01))  
@@ -212,16 +224,22 @@ def update_lyrics(timer):
             box.setLineBreakMode_(NSLineBreakByWordWrapping)
             box.setPreferredMaxLayoutWidth_(460)   
             box.setStringValue_("")
+        lyrics_boxes[1].setStringValue_(f"{song[0]} - {song[1]}")
         lyrics = fetch_lyrics(song)
         
+    if lyrics is None:
+        return
+    
     if not lyrics:
         for lyric in lyrics_boxes:
             lyric.setStringValue_("♪♪♪")
         return
-
     
     new_prev, new_curr, new_next = match_lyrics(lyrics, song[4])
     lyrics_boxes[1].setFont_(NSFont.boldSystemFontOfSize_(30))
+    
+    if not new_curr:
+        new_curr = f"{song[0]} - {song[1]}"
     if new_curr != last_lyric:
         
         last_lyric = new_curr
