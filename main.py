@@ -70,14 +70,24 @@ def fetch_lyrics(song):
         raise ValueError
 
     #print("\n\nparameters",params)
-    res = requests.get(base_url, params = params)
+    #adding a timeout in case of failure on reaching server/no wifi
+    # and error
+    try:
+        res = requests.get(base_url, params=params, timeout=5)
+        return res.json().get("syncedLyrics"), None
+    except requests.exceptions.Timeout:
+        return None, "Connection timed out"
+    except requests.exceptions.ConnectionError:
+        return None, "No internet"
+    except Exception:
+        return None, "Lyrics error"
     lyrics = res.json().get("syncedLyrics")
 
     
     return lyrics
 
 
-"""
+r"""
 For regex:
     ^   : for start of the text
     \ d  : for decimal numbers so 0-9
@@ -91,7 +101,9 @@ For regex:
 """
 
     # start at a number, look for minutes first, include the : then look for seconds/millis
-time_exp = re.compile(r"\b[0-20]\d:[0-5]\d(?:\.\d{2})?\b")
+#correcting the regex expression that was partly working
+time_exp = re.compile(r"\b\d{2}:[0-5]\d(?:\.\d{2})?\b")
+
 
 # need to convert lrc times to system player time
 def lrc_to_time(timestamp) -> float:
@@ -188,6 +200,9 @@ NSLayoutConstraint.activateConstraints_([
     stack.centerYAnchor().constraintEqualToAnchor_(wcv.centerYAnchor()),
 ])
 
+
+
+
 # set color background to white with opacity near O (barely visible)
 win.setBackgroundColor_(NSColor.colorWithWhite_alpha_(0.0, 0.01))  
 win.setOpaque_(False) # set background to transparent
@@ -198,6 +213,7 @@ win.setLevel_(NSFloatingWindowLevel) # set how in front it is of other windows (
 win.makeKeyAndOrderFront_(None)
 
 lyrics = ""
+error_msg = None
 current_track = None
 last_lyric = None
 
@@ -209,7 +225,8 @@ def update_lyrics(timer):
         timer (_type_): _description_
     """
     # access the variable outside the function
-    global lyrics, current_track, last_lyric
+    # added error_msg when no connection or faillure to access api
+    global lyrics, current_track, last_lyric, error_msg
     song = get_song()
     
     if song is None:
@@ -225,14 +242,21 @@ def update_lyrics(timer):
             box.setPreferredMaxLayoutWidth_(460)   
             box.setStringValue_("")
         lyrics_boxes[1].setStringValue_(f"{song[0]} - {song[1]}")
-        lyrics = fetch_lyrics(song)
+        
+        try:
+            lyrics, error_msg = fetch_lyrics(song) or ""
+            lyrics = lyrics or ""
+        except Exception:
+            lyrics = ""
         
     if lyrics is None:
         return
     
     if not lyrics:
         for lyric in lyrics_boxes:
-            lyric.setStringValue_("♪♪♪")
+            lyric.setStringValue_("")
+        lyrics_boxes[1].setStringValue_(f"{song[0]} - {song[1]}")
+        lyrics_boxes[2].setStringValue_(error_msg or "♪♪♪")
         return
     
     new_prev, new_curr, new_next = match_lyrics(lyrics, song[4])
@@ -246,6 +270,7 @@ def update_lyrics(timer):
         lyrics_boxes[0].setStringValue_(new_prev)
         lyrics_boxes[1].setStringValue_(new_curr)
         lyrics_boxes[2].setStringValue_(new_next)
+        
         
 timer = NSTimer.scheduledTimerWithTimeInterval_repeats_block_(0.2, True, update_lyrics)
 win.makeKeyAndOrderFront_(None)
