@@ -81,10 +81,6 @@ def fetch_lyrics(song):
         return None, "No internet"
     except Exception:
         return None, "Lyrics error"
-    lyrics = res.json().get("syncedLyrics")
-
-    
-    return lyrics
 
 
 r"""
