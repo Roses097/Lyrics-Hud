@@ -52,7 +52,10 @@ print("Cache file path : ", cache_file)
 print("Cache songs : ", count)
 size_cache = cache_file.stat().st_size
 print("Cache size: %s bytes (%.2f Mbytes)" % (size_cache, size_cache/1000000))
-print("Bytes/song average : %s bytes" % int(size_cache/count))
+
+# forgot to add a verification when first use otherwise ValueError 
+if count:
+    print("Bytes/song average : %s bytes" % int(size_cache/count))
 
 
 # !!! compatibility with Spotify now
@@ -64,16 +67,31 @@ tell application "System Events"
     set spotifyRunning to (name of processes) contains "Spotify"
 end tell
 
-
+-- xxxRunning check if the app is running
+-- one by one
 if musicRunning then
     set targetApp to "Music"
 else if spotifyRunning then
     set targetApp to "Spotify"
+    
 else 
     return "stopped"
 end if
 
+
+-- when both apple Music and spotify are running
+--    check which one is playing
 using terms from application "Music"
+if musicRunning and spotifyRunning then
+
+    set spotifyName to "Spotify"
+        
+    tell application "Music" to set musicPlaying to (player state is playing)
+    tell application spotifyName to set spotifyPlaying to (player state is playing)
+    
+    if spotifyPlaying and not musicPlaying then set targetApp to "Spotify"
+end if
+
 tell application targetApp
 if player state is stopped then return "stopped"
 	set trackName to name of current track
@@ -375,6 +393,24 @@ def update_lyrics(timer):
         lyrics_boxes[0].setStringValue_(new_prev)
         lyrics_boxes[1].setStringValue_(new_curr)
         lyrics_boxes[2].setStringValue_(new_next)
+
+
+# create a icon for the top menu bar 
+status_item = NSStatusBar.systemStatusBar().statusItemWithLength_(
+    NSVariableStatusItemLength
+)
+
+# set the "logo" for the  app (will be only a note for now)
+status_item.button().setTitle_("♪")
+
+# create a menu to quit the app 
+menu = NSMenu.alloc().init()
+
+# button inside the menu (no shortcut for now)
+menu.addItemWithTitle_action_keyEquivalent_("Quit Lyrics HUD", "terminate:", "")
+
+# add the menu to the bar
+status_item.setMenu_(menu)            
 
 
 
