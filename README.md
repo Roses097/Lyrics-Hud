@@ -28,7 +28,8 @@ Lyrics HUD shows time-synced lyrics in a transparent window that stays on top of
 
 No Python installation needed. If macOS blocks the app, go to **System Settings > Privacy & Security** and click **Open Anyway**. Allow access to your music player when asked.
 
-Drag the lyrics wherever you like. To quit, open **Activity Monitor**, find the app and stop it.
+Drag the lyrics wherever you like. To quit, click **♪** in the menu bar and choose **Quit Lyrics HUD**.
+
 
 <details>
 <summary><b>🧑‍💻 Run from source</b></summary>
